@@ -336,6 +336,7 @@ class NeoWikiExtension {
 			schemaLookup: $this->getSchemaLookup(),
 			selectStatementResolver: $this->getSelectStatementResolver(),
 			proposedSubjectValidator: $this->getProposedSubjectValidator(),
+			validationEnforced: $this->isValidationEnforced(),
 		);
 	}
 

@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use ProfessionalWiki\NeoWiki\Application\SchemaLookup;
 use ProfessionalWiki\NeoWiki\Application\SelectStatementResolver;
 use ProfessionalWiki\NeoWiki\Application\StatementListBuilder;
+use ProfessionalWiki\NeoWiki\Application\Subject\Exception\ValidationFailedException;
 use ProfessionalWiki\NeoWiki\Application\SubjectAuthorizer;
 use ProfessionalWiki\NeoWiki\Application\SubjectRepository;
 use ProfessionalWiki\NeoWiki\Application\Validation\ProposedSubjectValidator;
@@ -15,6 +16,7 @@ use ProfessionalWiki\NeoWiki\Domain\Page\PageId;
 use ProfessionalWiki\NeoWiki\Domain\Schema\SchemaName;
 use ProfessionalWiki\NeoWiki\Domain\Subject\Subject;
 use ProfessionalWiki\NeoWiki\Domain\Subject\SubjectLabel;
+use ProfessionalWiki\NeoWiki\Domain\Validation\Violation;
 use ProfessionalWiki\NeoWiki\Infrastructure\IdGenerator;
 use RuntimeException;
 
@@ -29,6 +31,7 @@ readonly class CreateSubjectAction {
 		private SchemaLookup $schemaLookup,
 		private SelectStatementResolver $selectStatementResolver,
 		private ProposedSubjectValidator $proposedSubjectValidator,
+		private bool $validationEnforced,
 	) {
 	}
 
@@ -59,8 +62,27 @@ readonly class CreateSubjectAction {
 
 		$violations = $this->proposedSubjectValidator->validate( $subject );
 
+		if ( $this->validationEnforced && $this->hasBlockingViolations( $violations ) ) {
+			throw new ValidationFailedException( $violations );
+		}
+
 		$this->subjectRepository->savePageSubjects( $pageSubjects, new PageId( $request->pageId ), $request->comment );
 		$this->presenter->presentCreated( $subject->id->text, $violations );
+	}
+
+	/**
+	 * schema-not-found is a non-blocking system condition (ProposedSubjectValidator),
+	 * not a user-correctable constraint violation, so it does not block writes.
+	 *
+	 * @param Violation[] $violations
+	 */
+	private function hasBlockingViolations( array $violations ): bool {
+		foreach ( $violations as $violation ) {
+			if ( $violation->code !== 'schema-not-found' ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private function buildSubject( CreateSubjectRequest $request ): Subject {
