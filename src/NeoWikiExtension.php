@@ -508,7 +508,12 @@ class NeoWikiExtension {
 			schemaLookup: $this->getSchemaLookup(),
 			selectStatementResolver: $this->getSelectStatementResolver(),
 			proposedSubjectValidator: $this->getProposedSubjectValidator(),
+			validationEnforced: $this->isValidationEnforced(),
 		);
+	}
+
+	private function isValidationEnforced(): bool {
+		return MediaWikiServices::getInstance()->getMainConfig()->get( 'NeoWikiValidationEnforced' ) === true;
 	}
 
 	public function getSubjectValidator(): SubjectValidator {

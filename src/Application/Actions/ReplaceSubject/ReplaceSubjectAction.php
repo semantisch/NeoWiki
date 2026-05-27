@@ -10,6 +10,7 @@ use ProfessionalWiki\NeoWiki\Application\SelectStatementResolver;
 use ProfessionalWiki\NeoWiki\Application\StatementListBuilder;
 use ProfessionalWiki\NeoWiki\Application\Subject\Exception\SubjectEditNotAuthorizedException;
 use ProfessionalWiki\NeoWiki\Application\Subject\Exception\SubjectNotFoundException;
+use ProfessionalWiki\NeoWiki\Application\Subject\Exception\ValidationFailedException;
 use ProfessionalWiki\NeoWiki\Application\SubjectAuthorizer;
 use ProfessionalWiki\NeoWiki\Application\SubjectRepository;
 use ProfessionalWiki\NeoWiki\Application\Validation\ProposedSubjectValidator;
@@ -17,6 +18,7 @@ use ProfessionalWiki\NeoWiki\Domain\Subject\Subject;
 use ProfessionalWiki\NeoWiki\Domain\Subject\SubjectId;
 use ProfessionalWiki\NeoWiki\Domain\Subject\SubjectLabel;
 use ProfessionalWiki\NeoWiki\Domain\Validation\Violation;
+use ProfessionalWiki\NeoWiki\Domain\Validation\ViolationDiff;
 
 readonly class ReplaceSubjectAction {
 
@@ -27,6 +29,7 @@ readonly class ReplaceSubjectAction {
 		private SchemaLookup $schemaLookup,
 		private SelectStatementResolver $selectStatementResolver,
 		private ProposedSubjectValidator $proposedSubjectValidator,
+		private bool $validationEnforced,
 	) {
 	}
 
@@ -49,16 +52,25 @@ readonly class ReplaceSubjectAction {
 			throw SubjectNotFoundException::forId( $subjectId );
 		}
 
+		$priorViolations = $this->proposedSubjectValidator->validate( $subject );
+
 		$subject->setLabel( new SubjectLabel( $label ) );
 		$subject->setStatements(
 			$this->statementListBuilder->build( $this->resolveStatements( $subject, $statements ) )
 		);
 
-		$violations = $this->proposedSubjectValidator->validate( $subject );
+		$proposedViolations = $this->proposedSubjectValidator->validate( $subject );
+
+		if (
+			$this->validationEnforced &&
+			ViolationDiff::newViolations( $proposedViolations, $priorViolations ) !== []
+		) {
+			throw new ValidationFailedException( $proposedViolations );
+		}
 
 		$this->subjectRepository->updateSubject( $subject, $comment );
 
-		return $violations;
+		return $proposedViolations;
 	}
 
 	/**
